@@ -28,10 +28,14 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_DB_URL = f"sqlite:///{DATA_DIR / 'diabetes_app.db'}"
 DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DB_URL)
+if DATABASE_URL.startswith("postgres://"):  # Render/Heroku entregan este prefijo
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg2://", 1)
+DB_ENGINE = "postgresql" if DATABASE_URL.startswith("postgresql") else "sqlite"
 
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {},
+    pool_pre_ping=True,
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
@@ -287,5 +291,22 @@ def get_recent_alerts(limit: int = 15) -> List[Dict[str, Any]]:
             }
             for r in rows
         ]
+    finally:
+        session.close()
+
+
+def list_audit(limit: int = 200, event: Optional[str] = None) -> Dict[str, Any]:
+    """Bitácora de uso: últimos eventos y conteos por tipo."""
+    from sqlalchemy import func
+    session = SessionLocal()
+    try:
+        q = session.query(AuditLog)
+        if event:
+            q = q.filter(AuditLog.event_name == event)
+        rows = q.order_by(AuditLog.id.desc()).limit(limit).all()
+        counts = dict(session.query(AuditLog.event_name, func.count(AuditLog.id)).group_by(AuditLog.event_name).all())
+        return {"motor": DB_ENGINE, "total": int(sum(counts.values())), "por_evento": counts,
+                "eventos": [{"id": r.id, "evento": r.event_name, "fecha": r.created_at.isoformat() if r.created_at else None,
+                             "detalle": json.loads(r.details) if r.details else {}} for r in rows]}
     finally:
         session.close()

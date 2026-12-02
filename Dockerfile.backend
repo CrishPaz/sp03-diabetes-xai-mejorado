@@ -2,19 +2,22 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential libgomp1     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 
 COPY backend ./backend
+COPY diabetes_ml ./diabetes_ml
+COPY configs ./configs
 COPY scripts ./scripts
 COPY data ./data
 COPY models ./models
+COPY reports ./reports
+COPY n8n ./n8n
+COPY langflow ./langflow
 
+ENV MLFLOW_DISABLE_AGENT_HINT=1 PYTHONIOENCODING=utf-8
 EXPOSE 8000
-
-CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Render y otros hostings inyectan $PORT
+CMD ["sh", "-c", "uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

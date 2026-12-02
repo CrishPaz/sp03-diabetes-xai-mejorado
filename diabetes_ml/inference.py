@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from diabetes_ml import compat  # noqa: F401  (modelos entrenados en otro SO)
 from diabetes_ml.config import ARTIFACTS, DISCLAIMER, load
 from diabetes_ml.training import prediction_set
 

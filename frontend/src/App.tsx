@@ -37,8 +37,13 @@ import {
   StatisticalEvaluation,
 } from './types';
 import PipelineV3 from './modules/PipelineV3';
+import ChatBot from './modules/ChatBot';
+import AuditLog from './modules/AuditLog';
+import { Lang, Theme, loadPref, savePref, t } from './i18n';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const RAW_API = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+// Render entrega solo el host del servicio; se completa el protocolo.
+const API_BASE = RAW_API.startsWith('http') ? RAW_API : `https://${RAW_API}`;
 
 type TabKey =
   | 'inicio'
@@ -49,7 +54,8 @@ type TabKey =
   | 'reportes'
   | 'lotes'
   | 'metodologia'
-  | 'pipeline_v3';
+  | 'pipeline_v3'
+  | 'bitacora';
 
 const NHANES_PRESETS: Record<string, { label: string; values: Record<string, number> }> = {
   bajo_riesgo: {
@@ -149,6 +155,25 @@ const PIMA_PRESETS: Record<string, { label: string; values: Record<string, numbe
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('inicio');
+  const [theme, setTheme] = useState<Theme>(loadPref<Theme>('sp03_theme', 'dark'));
+  const [lang, setLang] = useState<Lang>(loadPref<Lang>('sp03_lang', 'es'));
+  const tr = t(lang);
+  useEffect(() => {
+    document.documentElement.classList.toggle('light', theme === 'light');
+    savePref('sp03_theme', theme);
+  }, [theme]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    savePref('sp03_lang', lang);
+  }, [lang]);
+  const uiEvent = (accion: string, valor: string, origen: string) =>
+    fetch(`${API_BASE}/audit/ui`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion, valor, origen }) }).catch(() => undefined);
+  const applyAction = (a: { type: string; value: string }, origen = 'chatbot') => {
+    if (a.type === 'theme' && (a.value === 'dark' || a.value === 'light')) setTheme(a.value);
+    if (a.type === 'language' && (a.value === 'es' || a.value === 'en')) setLang(a.value);
+    if (a.type === 'tab') setActiveTab(a.value as TabKey);
+    uiEvent(a.type, a.value, origen);
+  };
   const [modelInfo, setModelInfo] = useState<ModelInfoResponse | null>(null);
   const [loadingInfo, setLoadingInfo] = useState<boolean>(true);
   const [infoError, setInfoError] = useState<string | null>(null);
@@ -485,7 +510,7 @@ export function App() {
                 </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">
-                CDC NHANES & NIDDK Pima · Optuna · SHAP · Batería Friedman/Wilcoxon · Reportes
+                {tr.subtitle}
               </p>
             </div>
           </div>
@@ -493,18 +518,24 @@ export function App() {
           <div className="flex items-center gap-2">
             {loadingInfo ? (
               <span className="text-xs text-slate-400 flex items-center gap-1.5">
-                <RefreshCw className="h-3 w-3 animate-spin text-sky-400" /> Conectando...
+                <RefreshCw className="h-3 w-3 animate-spin text-sky-400" /> {tr.connecting}
               </span>
             ) : infoError ? (
               <span className="text-xs text-rose-400 flex items-center gap-1 bg-rose-950/60 border border-rose-800/60 px-2 py-1 rounded">
-                <AlertTriangle className="h-3 w-3" /> Backend desconectado
+                <AlertTriangle className="h-3 w-3" /> {tr.offline}
               </span>
             ) : (
               <span className="text-xs text-emerald-400 flex items-center gap-1 bg-emerald-950/60 border border-emerald-800/60 px-2.5 py-1 rounded-full">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                FastAPI Activo (v2.0)
+                {tr.online}
               </span>
             )}
+            <button onClick={() => applyAction({ type: 'theme', value: theme === 'dark' ? 'light' : 'dark' }, 'boton')} className="text-xs px-2.5 py-1 rounded-full border border-slate-700 text-slate-200 hover:bg-slate-800">
+              {theme === 'dark' ? `☀ ${tr.themeLight}` : `☾ ${tr.themeDark}`}
+            </button>
+            <button onClick={() => applyAction({ type: 'language', value: lang === 'es' ? 'en' : 'es' }, 'boton')} className="text-xs px-2.5 py-1 rounded-full border border-slate-700 text-slate-200 hover:bg-slate-800">
+              🌐 {tr.langBtn}
+            </button>
           </div>
         </div>
 
@@ -520,13 +551,14 @@ export function App() {
             { key: 'lotes', label: '7. Lotes CSV & DEMO', icon: FileSpreadsheet },
             { key: 'metodologia', label: '8. Metodología F1-F12 & Trazabilidad', icon: BookOpen },
             { key: 'pipeline_v3', label: '9. Pipeline v3 (Fases 0–7)', icon: ShieldCheck },
+            { key: 'bitacora', label: '10. Bitácora de auditoría', icon: FileText },
           ].map((tab) => {
             const Icon = tab.icon;
             const isSelected = activeTab === tab.key;
             return (
               <button
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key as TabKey)}
+                onClick={() => applyAction({ type: 'tab', value: tab.key }, 'menu')}
                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                   isSelected
                     ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
@@ -534,7 +566,7 @@ export function App() {
                 }`}
               >
                 <Icon className={`h-4 w-4 ${isSelected ? 'text-sky-400' : 'text-slate-500'}`} />
-                {tab.label}
+                {tr.tabs[tab.key] ?? tab.label}
               </button>
             );
           })}
@@ -1991,15 +2023,17 @@ export function App() {
           </div>
         )}
         {activeTab === 'pipeline_v3' && <PipelineV3 apiBase={API_BASE} />}
+        {activeTab === 'bitacora' && <AuditLog apiBase={API_BASE} lang={lang} />}
       </main>
 
       {/* Pie de Página */}
       <footer className="border-t border-slate-900 bg-slate-950 py-4 text-center text-xs text-slate-500">
         <p>Caso SP-03 | Multimodal Explainable Artificial Intelligence for Early Prediction of Type 2 Diabetes</p>
         <p className="text-[10px] text-slate-600 mt-1">
-          Arquitectura: 5 Modelos · Optuna · SHAP · n8n · LangChain · LangFlow · FastAPI · React · ReportLab · OpenPyXL
+          {tr.footer}
         </p>
       </footer>
+      <ChatBot apiBase={API_BASE} lang={lang} onAction={(a) => applyAction(a, 'chatbot')} />
     </div>
   );
 }

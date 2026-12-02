@@ -22,6 +22,7 @@ from backend.app.routers.rag_router import router as rag_router
 from backend.app.routers.reports_router import router as reports_router
 from backend.app.routers.stats_router import router as stats_router
 from backend.app.routers.v3_router import router as v3_router
+from backend.app.routers.chat_router import router as chat_router
 from backend.app.schemas import (
     BatchPredictResponse,
     HealthResponse,
@@ -63,6 +64,40 @@ app.include_router(n8n_router)
 app.include_router(reports_router)
 app.include_router(stats_router)
 app.include_router(v3_router)
+app.include_router(chat_router)
+
+_SKIP_AUDIT = ("/audit", "/docs", "/openapi.json", "/favicon.ico", "/redoc")
+
+
+@app.middleware("http")
+async def audit_middleware(request, call_next):
+    """Bitácora de uso: registra cada petición (método, ruta, estado, latencia) sin datos clínicos ni IP completa."""
+    import time
+    t0 = time.time()
+    response = await call_next(request)
+    path = request.url.path
+    if request.method != "OPTIONS" and not path.startswith(_SKIP_AUDIT) and "/stream" not in path:
+        ip = (request.client.host if request.client else "") or ""
+        log_audit_event("http", {"metodo": request.method, "ruta": path, "ms": round((time.time() - t0) * 1000, 1),
+                                 "cliente": ".".join(ip.split(".")[:2]) + ".x.x" if ip.count(".") == 3 else "local",
+                                 "idioma": request.headers.get("x-ui-lang", ""), "tema": request.headers.get("x-ui-theme", "")},
+                        endpoint=path, status_code=response.status_code)
+    return response
+
+
+@app.get("/audit", tags=["Sistema"])
+def get_audit(limit: int = 200, event: str | None = None):
+    """Bitácora de auditoría de uso del sistema (PostgreSQL o SQLite)."""
+    from backend.app.database import list_audit
+    return list_audit(min(limit, 1000), event)
+
+
+@app.post("/audit/ui", tags=["Sistema"])
+def post_audit_ui(payload: dict):
+    """Eventos de interfaz (cambio de tema, idioma o pestaña) enviados por el frontend."""
+    allowed = {k: str(v)[:80] for k, v in payload.items() if k in ("accion", "valor", "origen")}
+    log_audit_event("ui", allowed, endpoint="/audit/ui")
+    return {"ok": True}
 
 predictor_service = DiabetesPredictorService()
 

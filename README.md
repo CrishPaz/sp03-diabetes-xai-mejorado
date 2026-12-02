@@ -7,6 +7,41 @@
 
 ---
 
+## Práctica de laboratorio: stack, tema, idiomas, chatbot, bitácora y despliegue
+
+| # | Requisito | Implementación | Dónde |
+| :- | :--- | :--- | :--- |
+| 1 | React + FastAPI + PostgreSQL | La API usa PostgreSQL con `DATABASE_URL` (SQLite queda como respaldo local); `docker compose` levanta PostgreSQL 16 | `backend/app/database.py`, `docker-compose.yml` |
+| 2 | Fondo claro / oscuro | Botón ☀/☾ en la barra superior; la preferencia se recuerda en el navegador | `frontend/src/App.tsx`, `frontend/src/styles.css` |
+| 3 | Bilingüe español / inglés | Botón 🌐; traduce barra, pestañas, pie, chatbot y bitácora | `frontend/src/i18n.ts` |
+| 4 | Chatbot por voz y texto con Gemini | Burbuja 💬 abajo a la derecha. 🎤 usa el reconocimiento de voz del navegador (Chrome/Edge) y lee la respuesta en voz alta. Órdenes como «modo oscuro», «cambia a inglés» o «ir a la bitácora» se ejecutan al instante; las demás preguntas van a Gemini (`GEMINI_API_KEY`) o, sin clave, a la base local de guías | `frontend/src/modules/ChatBot.tsx`, `backend/app/routers/chat_router.py` |
+| 5 | Bitácora de auditoría | Cada petición a la API, cada comando del chatbot y cada cambio de tema, idioma o pestaña se guarda en la tabla `audit_logs`; pestaña «10. Bitácora de auditoría» y `GET /audit`. No guarda datos clínicos ni la IP completa | `backend/app/main.py`, `frontend/src/modules/AuditLog.tsx` |
+| 6 | Hosting gratuito + GitHub con código y dataset | Blueprint de Render (`render.yaml`: API + PostgreSQL + frontend estático). El dataset está en el repositorio: `data/raw/` (16 archivos originales de las 5 cohortes) y `data/processed/` (versiones limpias) | `render.yaml`, `data/` |
+| 7 | Motor en Python con Streamlit | Predicción, resultados y figuras usando los mismos modelos v3, sin pasar por la API | `streamlit_app/app.py` |
+
+**Ejecución local:**
+
+```bash
+docker run -d --name sp03-pg -e POSTGRES_USER=sp03 -e POSTGRES_PASSWORD=sp03pass -e POSTGRES_DB=sp03 -p 5432:5432 postgres:16-alpine
+export DATABASE_URL=postgresql+psycopg2://sp03:sp03pass@localhost:5432/sp03   # PowerShell: $env:DATABASE_URL="..."
+export GEMINI_API_KEY=tu_clave                                                 # opcional
+.venv/Scripts/python.exe -m uvicorn backend.app.main:app --port 8000
+cd frontend && npm run dev                                                     # http://localhost:5173
+.venv/Scripts/python.exe -m streamlit run streamlit_app/app.py                 # http://localhost:8501
+```
+
+O todo junto: `docker compose up --build` (PostgreSQL, API, frontend, Streamlit y n8n).
+
+**Despliegue gratuito:**
+
+1. **API + PostgreSQL + frontend (Render):** en [render.com](https://render.com) → *New* → *Blueprint* → elegir este repositorio. `render.yaml` crea la base `sp03-db`, la API `sp03-api` y la web `sp03-web`. Al terminar, pegar la clave en *sp03-api → Environment → GEMINI_API_KEY*. El plan gratuito tiene 512 MB de RAM y se duerme tras 15 minutos sin uso; la primera petición tarda en despertar. Además, la base gratuita de Render caduca a los 30 días; para algo permanente se puede usar [Neon](https://neon.tech) y pegar su `DATABASE_URL`.
+2. **Motor Streamlit:** en [share.streamlit.io](https://share.streamlit.io) → *Create app* → este repositorio, rama `main`, archivo `streamlit_app/app.py`. Usa `streamlit_app/requirements.txt` (PyTorch para CPU).
+3. **Código y dataset:** ya están en GitHub, en este repositorio.
+
+**Comandos del chatbot (texto o voz):** «modo oscuro» / «modo claro» / «dark mode» / «light mode», «cambia a inglés» / «cambia a español» / «switch to English», «ir a la bitácora», «abre el pipeline», «muestra los reportes». Se pueden combinar: «pon el modo oscuro y cambia a español».
+
+---
+
 ## 0. Versión 3 (Fases 0–7 del Mejoramiento del Promptuario)
 
 La v3 reemplaza el protocolo de entrenamiento y corrige los hallazgos del documento *Mejoramiento del Promptuario* y de [`docs/PROTOCOLO_ENTRENAMIENTO.md`](docs/PROTOCOLO_ENTRENAMIENTO.md). **Las cifras de las secciones 1 y 4 corresponden al pipeline v2 (partición 80/20, CV simple) y quedan superadas**; los resultados vigentes están en [`docs/RESULTADOS_V3.md`](docs/RESULTADOS_V3.md), generados desde los artefactos reales de `models/v3/`.
