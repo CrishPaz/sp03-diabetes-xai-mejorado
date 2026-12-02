@@ -88,7 +88,7 @@ def ask_gemini(message: str, lang: str) -> Optional[Dict[str, Any]]:
     key = os.getenv("GEMINI_API_KEY", "")
     if not key:
         return None
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     try:
         r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                        headers={"x-goog-api-key": key}, timeout=30,
@@ -96,7 +96,8 @@ def ask_gemini(message: str, lang: str) -> Optional[Dict[str, Any]]:
                              "contents": [{"role": "user", "parts": [{"text": f"[lang={lang}] {message}"}]}],
                              "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}})
         r.raise_for_status()
-        text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        parts = r.json()["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         return json.loads(text)
     except Exception:
         return None
@@ -104,7 +105,7 @@ def ask_gemini(message: str, lang: str) -> Optional[Dict[str, Any]]:
 
 @router.get("/chat/status")
 def chat_status():
-    return {"gemini": "ok" if os.getenv("GEMINI_API_KEY") else "sin clave", "modelo": os.getenv("GEMINI_MODEL", "gemini-2.5-flash")}
+    return {"gemini": "ok" if os.getenv("GEMINI_API_KEY") else "sin clave", "modelo": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")}
 
 
 @router.post("/chat", response_model=ChatOut)

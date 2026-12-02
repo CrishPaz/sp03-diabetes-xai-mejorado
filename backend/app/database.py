@@ -23,6 +23,19 @@ from sqlalchemy import (
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+def _load_dotenv() -> None:
+    """Carga .env (no versionado) sin sobrescribir variables ya definidas."""
+    env = ROOT_DIR / ".env"
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
+
+
+_load_dotenv()
 DATA_DIR = ROOT_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
